@@ -1,4 +1,4 @@
-"""Game rules and state transitions for 學分大作戰 V1.0."""
+"""Game rules and state transitions for 學分大作戰 V2.0."""
 from copy import deepcopy
 from uuid import uuid4
 import random
@@ -8,15 +8,20 @@ class GameError(ValueError):
     pass
 
 
-def create_game(players):
+def create_game(players, characters=None):
     if not isinstance(players, list) or not 2 <= len(players) <= 3:
         raise GameError('請設定 2～3 位玩家。')
     clean = []
+    characters = characters if isinstance(characters, list) else list(range(len(players)))
+    if len(characters) != len(players) or any(not isinstance(c, int) or c not in range(4) for c in characters):
+        raise GameError('請為每位玩家選擇有效角色。')
+    if len(set(characters)) != len(characters):
+        raise GameError('每位玩家必須選擇不同角色。')
     for i, player in enumerate(players):
         name = str(player).strip()[:12]
         if not name:
             raise GameError('玩家名稱不可空白。')
-        clean.append({'id': i, 'name': name, 'position': -1, 'score': 0, 'turns': 0})
+        clean.append({'id': i, 'name': name, 'character': characters[i], 'position': -1, 'score': 0, 'turns': 0})
     state = {
         'game_id': uuid4().hex[:10], 'players': clean, 'current_player': 0,
         'phase': 'roll', 'round': 1, 'dice': None, 'steps': None,
@@ -97,4 +102,4 @@ def answer_question(state, choice):
 
 
 def reset_game(state):
-    return create_game([p['name'] for p in state['players']])
+    return create_game([p['name'] for p in state['players']], [p.get('character', i) for i, p in enumerate(state['players'])])

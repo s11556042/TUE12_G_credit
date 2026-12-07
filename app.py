@@ -12,7 +12,7 @@ def index():
 def new_game():
     data = request.get_json(force=True)
     try:
-        state = create_game(data.get('players', []))
+        state = create_game(data.get('players', []), data.get('characters'))
         GAMES[state['game_id']] = state
         return jsonify(state)
     except GameError as exc:

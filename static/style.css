@@ -14,3 +14,28 @@
 .character-select{display:block;width:100%;margin-top:7px;border:1px solid var(--line);border-radius:10px;padding:11px;background:#fbfcf8;color:var(--ink);font:inherit;font-size:12px;outline-color:#8ab79b}
 .field-hint{display:block;margin-top:9px;color:#91a096;font-size:10px;font-weight:500}
 .player-meta small{line-height:1.5}
+
+
+/* V3.0 animation and interaction feedback */
+@keyframes diceTumble{0%{transform:translateY(0) rotate(0) scale(1)}25%{transform:translateY(-8px) rotate(110deg) scale(1.12)}55%{transform:translateY(3px) rotate(250deg) scale(.94)}100%{transform:translateY(0) rotate(360deg) scale(1)}}
+@keyframes modalEnter{0%{opacity:0;transform:translateY(22px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes scorePop{0%{transform:scale(.92)}45%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes successGlow{0%{box-shadow:0 0 0 0 rgba(91,177,120,0)}45%{box-shadow:0 0 0 8px rgba(91,177,120,.16)}100%{box-shadow:0 0 0 0 rgba(91,177,120,0)}}
+@keyframes failNudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.die.dice-roll{animation:diceTumble .52s cubic-bezier(.2,.8,.25,1)}
+.modal-card.modal-enter{animation:modalEnter .28s ease-out both}
+.result-card:not(.wrong){animation:successGlow .7s ease-out}
+.result-card.wrong{animation:failNudge .32s ease-out}
+.player-score.active .score-number{animation:scorePop .35s ease-out}
+.course-cell{transition:transform .2s ease,box-shadow .2s ease,outline-color .2s ease}
+.primary:disabled{opacity:.55;cursor:wait;transform:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* V4.0 camera, lighting and presentation polish */
+.board-wrap{box-shadow:inset 0 0 38px rgba(43,76,53,.12),0 8px 24px rgba(42,72,52,.08)}
+.board-wrap::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 50% 42%,transparent 48%,rgba(45,75,54,.10) 100%)}
+.campus3d{filter:saturate(1.04) contrast(1.015)}
+.board-center{box-shadow:0 10px 28px rgba(52,77,57,.15),inset 0 1px 0 rgba(255,255,255,.8)}
+#finalPanel{animation:modalEnter .55s ease-out both}
+@media(prefers-reduced-motion:reduce){#finalPanel{animation:none}}

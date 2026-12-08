@@ -19,6 +19,7 @@ const ARCHETYPES = [
 ];
 
 let scene, camera, renderer, host, boardTiles = [], players = [], resizeObserver;
+let cameraTarget = null, cameraTween = null, campusFlag = null;
 const mat = (color, roughness=0.85) => new THREE.MeshStandardMaterial({color, roughness});
 const mats = {
   grass:mat(0x91bd7d), path:mat(0xd9cfad), cream:mat(0xfff4dc), wood:mat(0xb77e4d),
@@ -68,7 +69,7 @@ function makeLamp(parent,x,z) {
 }
 function makeCampusFlag(parent,x,z) {
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.055,2.7,8),mat(0x697a70));pole.position.set(x,1.35,z);parent.add(pole);
-  const flag=new THREE.Mesh(new THREE.PlaneGeometry(.9,.52),new THREE.MeshStandardMaterial({color:0xe7b95d,side:THREE.DoubleSide,roughness:.75}));flag.position.set(x+.43,2.25,z);parent.add(flag);
+  const flag=new THREE.Mesh(new THREE.PlaneGeometry(.9,.52),new THREE.MeshStandardMaterial({color:0xe7b95d,side:THREE.DoubleSide,roughness:.75}));flag.position.set(x+.43,2.25,z);parent.add(flag);campusFlag=flag;
   const emblem=new THREE.Mesh(new THREE.CircleGeometry(.13,16),mat(0x5c8b70));emblem.position.set(x+.43,2.25,z+.012);parent.add(emblem);
 }
 function makeNoticeBoard(parent,x,z) {
@@ -90,7 +91,9 @@ function tilePosition(i) {
 function makeTile(i) {
   const [x,z]=tilePosition(i), group=new THREE.Group(); group.position.set(x,0,z); scene.add(group);
   const base=new THREE.Mesh(new THREE.BoxGeometry(1.82,.25,1.35),mats.tileEdge);base.position.y=.13;base.castShadow=true;base.receiveShadow=true;group.add(base);
-  const top=new THREE.Mesh(new THREE.BoxGeometry(1.76,.12,1.29),mat(COURSE_COLORS[i]));top.position.y=.29;top.castShadow=true;group.add(top);
+  const topMaterial=mat(COURSE_COLORS[i]);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(1.76,.12,1.29),topMaterial);top.position.y=.29;top.castShadow=true;group.add(top);
+  group.userData.topMaterial=topMaterial;group.userData.courseIndex=i;
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const c=canvas.getContext('2d');
   c.fillStyle='#fff9ed';c.fillRect(0,0,512,256);c.fillStyle='#7b8b7f';c.font='bold 46px sans-serif';c.textAlign='center';c.fillText(String(i+1).padStart(2,'0'),256,76);
   c.fillStyle='#31483d';c.font='bold 66px "Noto Sans TC", sans-serif';c.fillText(COURSE_NAMES[i],256,166);
@@ -105,14 +108,14 @@ function makeCharacter(characterIndex) {
   const head=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),skin);head.position.y=1.28;head.castShadow=true;g.add(head);
   const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.225,12,8,0,Math.PI*2,0,Math.PI*.55),hair);hairCap.position.y=1.37;g.add(hairCap);
   const eyeMat=mat(0x283b36);[-.075,.075].forEach(x=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,6),eyeMat);eye.position.set(x,1.29,.195);g.add(eye)});
-  const legs=[];[-.105,.105].forEach(x=>{const leg=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.38,8),pants);leg.position.set(x,.31,0);g.add(leg);const foot=new THREE.Mesh(new THREE.BoxGeometry(.14,.09,.23),shoe);foot.position.set(x,.08,.06);g.add(foot);legs.push(leg)});
-  [-1,1].forEach(s=>{const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.055,.24,3,6),skin);arm.position.set(s*.29,.82,0);arm.rotation.z=s*.18;g.add(arm)});
+  const legs=[],arms=[];[-.105,.105].forEach(x=>{const leg=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.38,8),pants);leg.position.set(x,.31,0);g.add(leg);const foot=new THREE.Mesh(new THREE.BoxGeometry(.14,.09,.23),shoe);foot.position.set(x,.08,.06);g.add(foot);legs.push(leg)});
+  [-1,1].forEach(s=>{const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.055,.24,3,6),skin);arm.position.set(s*.29,.82,0);arm.rotation.z=s*.18;g.add(arm);arms.push(arm)});
   if(a.prop==='book') {const book=box(g,-.3,.77,.18,.23,.28,.08,mat(0xe5c76f));book.rotation.z=-.2;}
   if(a.prop==='tablet') {const tablet=box(g,.29,.82,.15,.25,.32,.045,mat(0x344d58));tablet.rotation.z=-.12;}
   if(a.prop==='hood') {const hood=new THREE.Mesh(new THREE.TorusGeometry(.19,.055,8,16,Math.PI),hair);hood.position.set(0,1.3,-.04);hood.rotation.x=Math.PI/2;g.add(hood)}
   if(a.prop==='badge') {const badge=new THREE.Mesh(new THREE.CircleGeometry(.085,16),mat(0xf4d16d));badge.position.set(.18,.93,.215);g.add(badge)}
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(.38,20),new THREE.MeshBasicMaterial({color:0x294536,transparent:true,opacity:.18}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.015;g.add(shadow);
-  g.userData={legs,archetype:a.name}; return g;
+  g.userData={legs,arms,torso,head,archetype:a.name,baseY:.43,animOffset:Math.random()*Math.PI*2,moving:false}; return g;
 }
 function placePlayers(state) {
   while(players.length<state.players.length){const i=players.length;const g=makeCharacter(state.players[i].character ?? i);scene.add(g);players.push(g)}
@@ -120,14 +123,151 @@ function placePlayers(state) {
     if(i>=state.players.length){g.visible=false;return;}g.visible=true;
     const p=state.players[i];let x,z;
     let y=.43;if(p.position<0){x=-9.1;z=0.5+(i-1)*.75;y=.08;}else{[x,z]=tilePosition(p.position);x+=(i-(state.players.length-1)/2)*.38;z+=(i%2?-.25:.25)}
-    g.position.set(x,y,z);g.rotation.y=Math.PI;
+    g.position.set(x,y,z);g.rotation.y=Math.PI;g.userData.baseY=y;
   });
 }
+
+// V3.0 animation layer: procedural animation, no external character assets required.
+const clock = new THREE.Clock();
+const activeEffects = [];
+let animationFrame = 0;
+let highlightedCourseIndex = -1;
+const cameraOffset = new THREE.Vector3(0,23,10.5);
+function moveCamera(target, zoom=1, duration=850) {
+  if(!camera || !cameraTarget) return Promise.resolve();
+  const startPosition=camera.position.clone(), startTarget=cameraTarget.clone(), startZoom=camera.zoom;
+  const endTarget=target.clone();
+  const endPosition=endTarget.clone().add(cameraOffset);
+  const started=performance.now();
+  cameraTween={target:endTarget,zoom};
+  return new Promise(resolve=>{
+    const tick=now=>{
+      const raw=Math.min(1,(now-started)/duration), t=raw<.5?4*raw*raw*raw:1-Math.pow(-2*raw+2,3)/2;
+      camera.position.lerpVectors(startPosition,endPosition,t);
+      cameraTarget.lerpVectors(startTarget,endTarget,t);
+      camera.zoom=THREE.MathUtils.lerp(startZoom,zoom,t);
+      camera.lookAt(cameraTarget);camera.updateProjectionMatrix();render();
+      if(raw<1)requestAnimationFrame(tick);else{cameraTween=null;resolve();}
+    };
+    requestAnimationFrame(tick);
+  });
+}
+function focusCourse(courseId) {
+  const i=Number(courseId)-1;if(i<0||i>=24)return Promise.resolve();
+  const [x,z]=tilePosition(i);return moveCamera(new THREE.Vector3(x,0,z),1.48,760);
+}
+function focusPlayer(index) {
+  const g=players[index];if(!g)return Promise.resolve();
+  return moveCamera(new THREE.Vector3(g.position.x,0,g.position.z),1.22,900);
+}
+function overviewCamera(duration=720) {return moveCamera(new THREE.Vector3(0,0,0),1,duration)}
+function introCamera() {return moveCamera(new THREE.Vector3(0,0,0),1.16,1000).then(()=>new Promise(resolve=>setTimeout(resolve,350))).then(()=>overviewCamera(900));}
+function worldPosition(position, playerIndex=0, playerCount=2) {
+  if(position < 0) return new THREE.Vector3(-9.1,.08,.5+(playerIndex-1)*.75);
+  const [x,z]=tilePosition(position);
+  return new THREE.Vector3(x+(playerIndex-(playerCount-1)/2)*.38,.43,z+(playerIndex%2?-.25:.25));
+}
+function easeOut(t){return 1-Math.pow(1-t,3)}
+function animateMove(playerIndex, fromPosition, toPosition, steps) {
+  const g=players[playerIndex]; if(!g) return Promise.resolve();
+  const count=Math.max(1,steps||1), path=[];
+  for(let n=1;n<=count;n++) path.push((fromPosition+n)%24);
+  const start=worldPosition(fromPosition,playerIndex,players.length);
+  g.position.copy(start); g.userData.moving=true;
+  const duration=310, started=performance.now();
+  return new Promise(resolve=>{
+    function frame(now){
+      const elapsed=now-started, segment=Math.min(count-1,Math.floor(elapsed/duration));
+      const local=Math.min(1,(elapsed-segment*duration)/duration), t=easeOut(local);
+      const a=segment===0?start:worldPosition(path[segment-1],playerIndex,players.length);
+      const b=worldPosition(path[segment],playerIndex,players.length);
+      g.position.x=THREE.MathUtils.lerp(a.x,b.x,t);
+      g.position.z=THREE.MathUtils.lerp(a.z,b.z,t);
+      g.position.y=.43+Math.sin(local*Math.PI)*.62;
+      g.rotation.z=Math.sin(local*Math.PI*2)*.08;
+      const squash=1-Math.sin(local*Math.PI)*.12;
+      g.scale.set(1/squash,squash,1/squash);
+      if(elapsed < count*duration){render();requestAnimationFrame(frame);}
+      else{
+        const end=worldPosition(toPosition,playerIndex,players.length);
+        g.position.copy(end);g.position.y=.43;g.rotation.z=0;g.scale.set(1,1,1);
+        g.userData.moving=false;playLandingEffect(end);render();resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+function playLandingEffect(pos){
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.16,.23,24),new THREE.MeshBasicMaterial({color:0xffdf83,transparent:true,opacity:.9,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(pos.x,.035,pos.z);scene.add(ring);
+  activeEffects.push({mesh:ring,life:0,duration:.48,kind:'ring'});
+}
+function burstAtPlayer(index, good=true){
+  const g=players[index];if(!g)return;
+  const center=g.position.clone();center.y+=1.15;
+  for(let i=0;i<12;i++){
+    const particle=new THREE.Mesh(new THREE.SphereGeometry(.055+(i%3)*.018,8,6),new THREE.MeshBasicMaterial({color:good?[0xffd36e,0x8bd5a4,0xffffff][i%3]:[0xe98c83,0xf2c5a2][i%2],transparent:true}));
+    particle.position.copy(center);scene.add(particle);
+    const angle=i/12*Math.PI*2;
+    activeEffects.push({mesh:particle,life:0,duration:.85,kind:'particle',vx:Math.cos(angle)*(.8+(i%2)*.35),vy:.9+(i%4)*.16,vz:Math.sin(angle)*(.8+(i%2)*.35)});
+  }
+  g.userData.reactUntil=performance.now()+700;g.userData.reaction=good?'success':'fail';
+}
+function playSkillEffect(index, skillType='spark'){
+  const g=players[index];if(!g)return;
+  const pos=g.position.clone();pos.y+=.9;
+  const color=skillType==='planner'?0x8bc9f0:skillType==='social'?0xf1a9c8:skillType==='risk'?0xf29b54:0xf4d16f;
+  const orb=new THREE.Mesh(new THREE.TorusGeometry(.35,.045,8,28),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95}));
+  orb.position.copy(pos);scene.add(orb);activeEffects.push({mesh:orb,life:0,duration:.75,kind:'skill'});
+  g.userData.skillUntil=performance.now()+650;
+}
+function playPropCardEffect(index, label='校園道具'){
+  const g=players[index];if(!g)return;
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff4d5';ctx.fillRect(0,0,512,256);
+  ctx.strokeStyle='#bd9650';ctx.lineWidth=12;ctx.strokeRect(8,8,496,240);
+  ctx.fillStyle='#3d5948';ctx.textAlign='center';ctx.font='bold 54px sans-serif';ctx.fillText(label,256,145);
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+  const card=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.62),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}));
+  card.position.copy(g.position);card.position.y+=1.7;scene.add(card);
+  activeEffects.push({mesh:card,life:0,duration:1,kind:'card',target:g});
+}
+function animateLoop(){
+  const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime, now=performance.now();
+  if(campusFlag)campusFlag.rotation.y=Math.sin(t*1.35)*.12;
+  boardTiles.forEach((tile,i)=>{if(tile.userData.topMaterial){const active=tile.userData.courseIndex===highlightedCourseIndex;tile.userData.topMaterial.emissive.setHex(active?0x7a5a22:0x000000);tile.userData.topMaterial.emissiveIntensity=active ? (0.16+Math.sin(t*4)*.09) : 0;}});
+  players.forEach(g=>{
+    if(!g.visible||g.userData.moving)return;
+    const phase=t*2.1+(g.userData.animOffset||0);
+    g.position.y=(g.userData.baseY??.43)+Math.sin(phase)*.035;
+    g.rotation.y=Math.PI+Math.sin(phase*.55)*.035;
+    if(g.userData.torso)g.userData.torso.rotation.z=Math.sin(phase)*.025;
+    if(g.userData.head)g.userData.head.rotation.z=Math.sin(phase*.7)*.018;
+    (g.userData.arms||[]).forEach((arm,i)=>{arm.rotation.z=(i?-.18:.18)+Math.sin(phase+i)*.035});
+    if(g.userData.reactUntil>now){
+      const pulse=1+Math.sin((g.userData.reactUntil-now)*.025)*.035;
+      g.scale.set(pulse,pulse,pulse);
+    } else if(g.scale.x!==1&&!g.userData.moving)g.scale.set(1,1,1);
+    if(g.userData.skillUntil>now)g.rotation.y+=Math.sin(t*22)*.08;
+  });
+  for(let i=activeEffects.length-1;i>=0;i--){
+    const e=activeEffects[i];e.elapsed=(e.elapsed||0)+dt;
+    const u=Math.min(1,e.elapsed/e.duration);
+    if(e.kind==='ring'){e.mesh.scale.setScalar(1+u*3);e.mesh.material.opacity=1-u;}
+    else if(e.kind==='particle'){e.mesh.position.x+=e.vx*.016;e.mesh.position.y+=e.vy*.016;e.mesh.position.z+=e.vz*.016;e.vy-=.035;e.mesh.material.opacity=1-u;}
+    else if(e.kind==='skill'){e.mesh.scale.setScalar(1+u*2.2);e.mesh.material.opacity=1-u;}
+    else if(e.kind==='card'){e.mesh.position.y+=.018;e.mesh.rotation.y+=.055;e.mesh.material.opacity=1-u;}
+    if(u>=1){scene.remove(e.mesh);e.mesh.geometry.dispose();if(e.mesh.material.map)e.mesh.material.map.dispose();e.mesh.material.dispose();activeEffects.splice(i,1);}
+  }
+  render();animationFrame=requestAnimationFrame(animateLoop);
+}
+
 function buildScene() {
   scene=new THREE.Scene();scene.background=new THREE.Color(0xdcebd8);scene.fog=new THREE.Fog(0xdcebd8,22,38);
-  camera=new THREE.OrthographicCamera(-10.8,10.8,7.45,-7.45,.1,100);camera.position.set(0,23,10.5);camera.lookAt(0,0,0);
-  const hemi=new THREE.HemisphereLight(0xffffff,0x8aab7d,2.05);scene.add(hemi);
-  const sun=new THREE.DirectionalLight(0xfff2d8,2.2);sun.position.set(-8,16,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-14;sun.shadow.camera.right=14;sun.shadow.camera.top=14;sun.shadow.camera.bottom=-14;scene.add(sun);
+  camera=new THREE.OrthographicCamera(-10.8,10.8,7.45,-7.45,.1,100);cameraTarget=new THREE.Vector3(0,0,0);camera.position.copy(cameraOffset);camera.lookAt(cameraTarget);
+  const hemi=new THREE.HemisphereLight(0xffffff,0x8aab7d,1.75);scene.add(hemi);
+  const fill=new THREE.DirectionalLight(0xffffff,.42);fill.position.set(10,9,-8);scene.add(fill);
+  const sun=new THREE.DirectionalLight(0xfff2d8,2.15);sun.position.set(-8,16,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-14;sun.shadow.camera.right=14;sun.shadow.camera.top=14;sun.shadow.camera.bottom=-14;sun.shadow.camera.near=.5;sun.shadow.camera.far=45;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;sun.shadow.radius=3;scene.add(sun);
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(40,30),mats.grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
   const plaza=new THREE.Mesh(new THREE.CircleGeometry(3.55,48),mat(0xd8c9a6));plaza.rotation.x=-Math.PI/2;plaza.position.y=-.055;scene.add(plaza);
   const inner=new THREE.Mesh(new THREE.CircleGeometry(2.9,48),mat(0xece4cd));inner.rotation.x=-Math.PI/2;inner.position.y=-.045;scene.add(inner);
@@ -159,15 +299,32 @@ function resize() {
   if(!renderer||!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
   renderer.setSize(w,h,false);const aspect=w/h;const halfH=Math.max(7.55,9.8/aspect);camera.left=-halfH*aspect;camera.right=halfH*aspect;camera.top=halfH;camera.bottom=-halfH;camera.updateProjectionMatrix();
 }
-function render() {renderer.render(scene,camera)}
+
+function render() {if(renderer&&scene&&camera)renderer.render(scene,camera)}
 function init() {
   host=document.getElementById('campus3d');if(!host)return;
   try {
-    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-    host.appendChild(renderer.domElement);renderer.domElement.setAttribute('aria-label','Three.js 3D 校園棋盤');buildScene();resize();resizeObserver=new ResizeObserver(resize);resizeObserver.observe(host);window.addEventListener('resize',resize);render();
-    window.Campus3D={update(state){placePlayers(state);render()},render};
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+    renderer.info.autoReset=true;
+    host.appendChild(renderer.domElement);renderer.domElement.setAttribute('aria-label','Three.js 3D 校園棋盤');
+    buildScene();resize();resizeObserver=new ResizeObserver(resize);resizeObserver.observe(host);window.addEventListener('resize',resize);
+    window.Campus3D={
+      update(state){placePlayers(state);render()},
+      animateMove, celebrate(index,good){burstAtPlayer(index,good)},
+      skillEffect(index,type){playSkillEffect(index,type)},
+      propCardEffect(index,label){playPropCardEffect(index,label)},
+      highlightCourse(courseId){highlightedCourseIndex=Number(courseId)-1;boardTiles.forEach((tile,i)=>{tile.scale.setScalar(i===highlightedCourseIndex?1.055:1);});render()},
+      focusCourse, focusPlayer, overview(){return overviewCamera()}, intro(){return introCamera()},
+      finale(index){return focusPlayer(index).then(()=>burstAtPlayer(index,true))},
+      render
+    };
     if(window.latestGameState)window.Campus3D.update(window.latestGameState);
-    host.classList.add('ready');
-  } catch(err) {host.innerHTML='<div class="scene-fallback">目前瀏覽器無法建立 WebGL 3D 畫面。原本的遊戲操作仍可使用，請確認 Chrome 已啟用硬體加速。</div>';console.error('Campus3D initialization failed:',err)}
+    host.classList.add('ready');animateLoop();
+  } catch(err) {
+    host.innerHTML='<div class="scene-fallback">目前瀏覽器無法建立 WebGL 3D 畫面。原本的遊戲操作仍可使用，請確認 Chrome 已啟用硬體加速。</div>';
+    console.error('Campus3D initialization failed:',err);
+  }
 }
 init();

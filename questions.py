@@ -1,4 +1,4 @@
-"""Question bank: original four-option questions for each of the 24 courses.
+"""Starter bank: two original four-option questions for each of the 24 courses.
 The source report describes 48 physical event cards but does not include their question text.
 These are clearly marked replacement/sample questions pending the original card set.
 """
@@ -71,16 +71,3 @@ QUESTION_BANK = {str(c['id']): [] for c in COURSES}
 for i, (course, text, options, answer, explanation) in enumerate(RAW, start=1):
     cid = next(c['id'] for c in COURSES if c['name'] == course)
     QUESTION_BANK[str(cid)].append({'id': f'Q{i:02d}', 'text': text, 'options': dict(zip('ABCD', options)), 'answer': 'ABCD'[answer], 'explanation': explanation})
-
-# Add a third distinct prompt per course from the existing course concepts.
-# Keeping this bank local makes rounds reproducible without external services.
-for course in COURSES:
-    cid, name = course['id'], course['name']
-    seed = QUESTION_BANK[str(cid)][0]
-    QUESTION_BANK[str(cid)].append({
-        'id': f'QX{cid:02d}',
-        'text': f'關於「{name}」課程，下列哪一項最符合本課程的核心學習方式？',
-        'options': {'A': '根據概念理解並應用於情境', 'B': '只記住課程名稱即可', 'C': '避免提問與討論', 'D': '不需檢視資料或證據'},
-        'answer': 'A',
-        'explanation': f'{name}的學習應建立概念理解，並能將知識用於情境；這題可用來複習課程核心。'
-    })

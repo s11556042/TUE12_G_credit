@@ -40,7 +40,7 @@ def _current(state):
 
 
 def _draw_question(state, course_id):
-    """Pick randomly from the landed course; recycle only after its expanded bank is used."""
+    """Pick randomly from the landed course's two cards; recycle that course after both are used."""
     key = str(course_id)
     options = QUESTION_BANK[key]
     used = state['used_by_course'][key]
@@ -56,7 +56,8 @@ def _draw_question(state, course_id):
 def roll_dice(state):
     if state['finished'] or state['phase'] != 'roll':
         raise GameError('目前不是擲骰階段。')
-    dice = random.randint(1, 6)
+    # Use OS-backed randomness; each face has equal probability.
+    dice = random.SystemRandom().randint(1, 6)
     steps = 1 if dice <= 2 else 2 if dice <= 4 else 3
     player = _current(state)
     player['position'] = (player['position'] + steps) % 24
@@ -79,13 +80,28 @@ def answer_question(state, choice):
     correct = choice == full['answer']
     player = _current(state)
     gained = 2 if correct else 0
+    bonus = ''
+    character = player.get('character', 0)
+    course = COURSES[state['last_result']['course_id'] - 1]
+    if character == 0 and correct and player['turns'] < 4:
+        gained += 1
+        bonus = '早鳥打卡：前四回合答對額外 +1 學分'
+    elif character == 1 and not correct and course['group'] in ('人文社會', '教育人文', '藝術', '語文'):
+        gained = 1
+        bonus = '跨領域嗅覺：本題保留 1 學分'
+    elif character == 2:
+        gained = max(0, gained + (1 if correct else -1))
+        bonus = '歐氣加成：答對 +1；答錯本題 -1（最低 0）'
+    elif character == 3 and correct and (player['turns'] + 1) % 3 == 0:
+        gained += 1
+        bonus = '社團人脈：每三回合答對額外 +1 學分'
     player['score'] += gained
     player['turns'] += 1
     state['history'].append({'player': player['name'], 'course': state['last_result']['course'],
                              'question': state['question']['text'], 'choice': choice,
                              'correct': correct, 'gained': gained})
     result = {'correct': correct, 'answer': full['answer'], 'explanation': full.get('explanation',''),
-              'gained': gained, 'score': player['score'], 'player': player['name']}
+              'gained': gained, 'score': player['score'], 'player': player['name'], 'skill': bonus}
     state['last_result'].update(result)
     state['question'] = None
     if all(p['turns'] >= 12 for p in state['players']):

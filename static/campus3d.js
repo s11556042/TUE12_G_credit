@@ -221,6 +221,20 @@ function playSkillEffect(index, skillType='spark'){
   orb.position.copy(pos);scene.add(orb);activeEffects.push({mesh:orb,life:0,duration:.75,kind:'skill'});
   g.userData.skillUntil=performance.now()+650;
 }
+function makeCreatureEffect(index, good=true, skill=false){
+  const group=new THREE.Group(); const tiger=!good&&!skill; const orange=mat(tiger?0xe9a447:0x568c62,.55), cream=mat(0xffe8c5,.6), dark=mat(0x34423e,.65), gold=mat(0xf5d26f,.4), stripe=mat(tiger?0x3c3029:0x8bd0a0,.55);
+  const sphere=(x,y,z,sx,sy,sz,m)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;group.add(o);return o};
+  sphere(0,.65,0,.78,.52,.43,orange);sphere(0,1.18,.05,.43,.43,.39,orange);sphere(0,1.05,.39,.3,.2,.14,cream);
+  for(const x of [-.3,.3]){sphere(x,1.23,.35,.1,.11,.07,dark);sphere(x,1.25,.405,.035,.04,.025,gold)}
+  if(tiger){for(let i=0;i<5;i++){const s=sphere((i-2)*.24,.74,.398,.055,.25,.035,dark);s.rotation.z=(i-2)*-.16}for(const x of [-.3,.3]){const ear=new THREE.Mesh(new THREE.ConeGeometry(.16,.28,5),orange);ear.position.set(x,1.52,.02);ear.rotation.z=x*.55;group.add(ear)}}
+  else{for(const x of [-.27,.27]){const horn=new THREE.Mesh(new THREE.ConeGeometry(.11,.48,7),gold);horn.position.set(x,1.55,-.01);horn.rotation.z=x*.8;group.add(horn)}const tail=new THREE.Mesh(new THREE.TorusGeometry(.53,.09,8,24,Math.PI*1.55),gold);tail.position.set(.67,.78,-.08);tail.rotation.y=Math.PI/2;group.add(tail);for(let i=0;i<4;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.12,.26,5),stripe);spike.position.set((i-1.5)*.25,1.04,-.2);spike.rotation.z=Math.PI;group.add(spike)}for(const side of [-1,1]){const wingShape=new THREE.Shape();wingShape.moveTo(0,0);wingShape.quadraticCurveTo(side*.55,.9,side*1.22,.58);wingShape.quadraticCurveTo(side*.92,.38,side*.72,-.35);wingShape.quadraticCurveTo(side*.38,-.05,0,0);const wing=new THREE.Mesh(new THREE.ShapeGeometry(wingShape),new THREE.MeshStandardMaterial({color:0x75b98a,side:THREE.DoubleSide,roughness:.5,emissive:0x224b30,emissiveIntensity:.35}));wing.position.set(0,1.12,-.28);wing.rotation.y=side*.18;group.add(wing)}}
+  for(const x of [-.42,.42])sphere(x,.2,0,.18,.42,.2,orange);
+  group.position.set(0,1.35,0);group.scale.setScalar(3.05);group.rotation.y=-.35;scene.add(group);
+  const halo=new THREE.Mesh(new THREE.TorusGeometry(1.22,.07,10,48),new THREE.MeshBasicMaterial({color:good?0xffd765:0x8bd4ed,transparent:true}));halo.rotation.x=Math.PI/2;halo.position.set(0,1.25,0);group.add(halo);
+  activeEffects.push({mesh:group,life:0,duration:2.1,kind:'creature',good});
+  for(let i=0;i<34;i++){const c=tiger?[0xffae37,0xff6b35,0xffe78b][i%3]:[0x77e5a1,0x8deaff,0xffdf79][i%3];const shard=new THREE.Mesh(new THREE.TetrahedronGeometry(.10+Math.random()*.12),new THREE.MeshBasicMaterial({color:c,transparent:true}));shard.position.set((Math.random()-.5)*1.8,1.1+Math.random()*1.5,(Math.random()-.5)*1.4);group.add(shard);shard.userData.spin=(Math.random()-.5)*.2}
+}
+function rollDieEffect(value){return new Promise(resolve=>{const g=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(1.45,1.45,1.45),new THREE.MeshStandardMaterial({color:0xfff6dd,roughness:.24,metalness:.08,emissive:0x9b6922,emissiveIntensity:.15}));body.castShadow=true;g.add(body);const pipMat=new THREE.MeshBasicMaterial({color:0x286c52});const faces=[[0,0,.74],[0,0,-.74],[.74,0,0],[-.74,0,0],[0,.74,0],[0,-.74,0]];const count=Math.max(1,Math.min(6,value));for(let i=0;i<count;i++){const pip=new THREE.Mesh(new THREE.SphereGeometry(.105,12,10),pipMat);const f=faces[(value-1)%6];pip.position.set(f[0]+((i%3)-1)*.24,f[1]+(Math.floor(i/3)-.5)*.25,f[2]);g.add(pip)}g.position.set(0,3.3,0);g.scale.setScalar(1.45);scene.add(g);activeEffects.push({mesh:g,life:0,duration:1.45,kind:'die',resolve});const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.055,10,48),new THREE.MeshBasicMaterial({color:0xffd76d,transparent:true}));ring.rotation.x=Math.PI/2;ring.position.set(0,.18,0);scene.add(ring);activeEffects.push({mesh:ring,life:0,duration:.72,kind:'rollring'});setTimeout(resolve,1500)})}
 function playPropCardEffect(index, label='校園道具'){
   const g=players[index];if(!g)return;
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
@@ -257,7 +271,10 @@ function animateLoop(){
     else if(e.kind==='particle'){e.mesh.position.x+=e.vx*.016;e.mesh.position.y+=e.vy*.016;e.mesh.position.z+=e.vz*.016;e.vy-=.035;e.mesh.material.opacity=1-u;}
     else if(e.kind==='skill'){e.mesh.scale.setScalar(1+u*2.2);e.mesh.material.opacity=1-u;}
     else if(e.kind==='card'){e.mesh.position.y+=.018;e.mesh.rotation.y+=.055;e.mesh.material.opacity=1-u;}
-    if(u>=1){scene.remove(e.mesh);e.mesh.geometry.dispose();if(e.mesh.material.map)e.mesh.material.map.dispose();e.mesh.material.dispose();activeEffects.splice(i,1);}
+    else if(e.kind==='creature'){e.mesh.position.y=1.35+Math.sin(u*Math.PI*5)*.42;e.mesh.rotation.y+=dt*(e.good?2.5:-3.4);e.mesh.scale.setScalar(3.05*(1+.2*Math.sin(u*Math.PI*5))*(1-u*.38));}
+    else if(e.kind==='die'){e.mesh.position.y=3.3+Math.sin(u*Math.PI*5)*1.25*(1-u*.5);e.mesh.rotation.set(u*Math.PI*12,u*Math.PI*16,u*Math.PI*14);if(u>.82)e.mesh.rotation.set(0,0,0);}
+    else if(e.kind==='rollring'){e.mesh.scale.setScalar(.5+u*11);e.mesh.material.opacity=1-u;}
+    if(u>=1){scene.remove(e.mesh);e.mesh.traverse?.(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}});if(e.mesh.geometry)e.mesh.geometry.dispose();if(e.mesh.material){if(e.mesh.material.map)e.mesh.material.map.dispose();e.mesh.material.dispose()}activeEffects.splice(i,1);}
   }
   render();animationFrame=requestAnimationFrame(animateLoop);
 }
@@ -312,8 +329,9 @@ function init() {
     buildScene();resize();resizeObserver=new ResizeObserver(resize);resizeObserver.observe(host);window.addEventListener('resize',resize);
     window.Campus3D={
       update(state){placePlayers(state);render()},
-      animateMove, celebrate(index,good){burstAtPlayer(index,good)},
-      skillEffect(index,type){playSkillEffect(index,type)},
+      animateMove, celebrate(index,good){burstAtPlayer(index,good);makeCreatureEffect(index,good,false)},
+      rollDice(value){return rollDieEffect(value)},
+      skillEffect(index,type){playSkillEffect(index,type);makeCreatureEffect(index,true,true)},
       propCardEffect(index,label){playPropCardEffect(index,label)},
       highlightCourse(courseId){highlightedCourseIndex=Number(courseId)-1;boardTiles.forEach((tile,i)=>{tile.scale.setScalar(i===highlightedCourseIndex?1.055:1);});render()},
       focusCourse, focusPlayer, overview(){return overviewCamera()}, intro(){return introCamera()},

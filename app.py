@@ -1,5 +1,5 @@
 from flask import Flask, jsonify, render_template, request
-from game import GameError, create_game, get_state, roll_dice, answer_question, reset_game
+from game import GameError, create_game, get_state, roll_dice, answer_question, reset_game, use_skill
 
 app = Flask(__name__)
 GAMES = {}
@@ -40,6 +40,16 @@ def answer(game_id):
     try:
         data = request.get_json(force=True)
         return jsonify(answer_question(GAMES[game_id], data.get('choice')))
+    except GameError as exc:
+        return jsonify({'error': str(exc)}), 400
+
+@app.post('/api/game/<game_id>/skill')
+def skill(game_id):
+    if game_id not in GAMES:
+        return jsonify({'error': '找不到這場遊戲'}), 404
+    try:
+        data = request.get_json(force=True)
+        return jsonify(use_skill(GAMES[game_id], data.get('card_index'), data.get('target'), data.get('direction', 1)))
     except GameError as exc:
         return jsonify({'error': str(exc)}), 400
 

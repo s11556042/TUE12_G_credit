@@ -7,8 +7,6 @@ from questions import COURSES, QUESTION_BANK
 class GameError(ValueError):
     pass
 
-RECENT_QUESTION = {}
-
 
 def create_game(players, characters=None):
     if not isinstance(players, list) or not 2 <= len(players) <= 3:
@@ -53,16 +51,9 @@ def _draw_question(state, course_id):
     if not available:
         used.clear()
         available = options[:]
-    recent = RECENT_QUESTION.get(key)
-    fresh = [q for q in available if q['id'] != recent] or available
-    chosen = random.SystemRandom().choice(fresh)
+    chosen = random.choice(available)
     used.append(chosen['id'])
-    RECENT_QUESTION[key] = chosen['id']
-    displayed = {k: v for k, v in chosen.items() if k != 'answer'}
-    values = list(displayed['options'].values())
-    random.SystemRandom().shuffle(values)
-    displayed['options'] = dict(zip('ABCD', values))
-    return displayed
+    return {k: v for k, v in chosen.items() if k != 'answer'}
 
 
 def roll_dice(state):
@@ -100,8 +91,7 @@ def use_skill(state, card_index, target=None, direction=1):
     cards[card_index]['used'] = True
     if character == 0:
         full = next(q for q in QUESTION_BANK[str(state['last_result']['course_id'])] if q['id'] == state['question']['id'])
-        right_text = full['options'][full['answer']]
-        wrong = [k for k, value in state['question']['options'].items() if value != right_text]
+        wrong = [k for k in 'ABCD' if k != full['answer']]
         removed = random.choice(wrong)
         state['question']['eliminated'] = [removed]
     elif character == 1:
@@ -128,7 +118,7 @@ def answer_question(state, choice):
         raise GameError('請選擇 A、B、C 或 D。')
     qid = state['question']['id']
     full = next(q for q in QUESTION_BANK[str(state['last_result']['course_id'])] if q['id'] == qid)
-    correct = state['question']['options'][choice] == full['options'][full['answer']]
+    correct = choice == full['answer']
     player = _current(state)
     gained = 2 if correct else 0
     bonus = ''
@@ -147,8 +137,7 @@ def answer_question(state, choice):
     state['history'].append({'player': player['name'], 'course': state['last_result']['course'],
                              'question': state['question']['text'], 'choice': choice,
                              'correct': correct, 'gained': gained})
-    shown_answer = next(k for k, value in state['question']['options'].items() if value == full['options'][full['answer']])
-    result = {'correct': correct, 'answer': shown_answer, 'explanation': full.get('explanation',''),
+    result = {'correct': correct, 'answer': full['answer'], 'explanation': full.get('explanation',''),
               'gained': gained, 'score': player['score'], 'player': player['name'], 'skill': bonus}
     state['last_result'].update(result)
     state['question'] = None

@@ -40,7 +40,7 @@ def _current(state):
 
 
 def _draw_question(state, course_id):
-    """Pick randomly from the landed course's two cards; recycle that course after both are used."""
+    """Pick randomly from the landed course; recycle only after its expanded bank is used."""
     key = str(course_id)
     options = QUESTION_BANK[key]
     used = state['used_by_course'][key]
